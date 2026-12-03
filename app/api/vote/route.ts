@@ -2,7 +2,7 @@ import { context, failure, sameOrigin, state } from "@/lib/group";
 import { changeVote, type Vote } from "@/lib/domain";
 import { catalog, kalshi, normalize } from "@/lib/kalshi";
 import { currentWeek } from "@/lib/nfl-schedule";
-import { inFootballWeek } from "@/lib/football-week";
+import { inNflWeek } from "@/lib/football-week";
 export async function POST(request:Request){
   try {
     sameOrigin(request);
@@ -22,7 +22,7 @@ export async function POST(request:Request){
       const series=(await catalog()).find(s=>ticker.startsWith(`${s.ticker}-`));
       if(!series) throw new Error("Only Kalshi football markets can be added.");
       market=normalize((await kalshi(`/markets/${encodeURIComponent(ticker)}`)).market,series);
-      if(!inFootballWeek(market,await currentWeek())) throw new Error("This game is outside the current NFL week.");
+      if(!inNflWeek(market,await currentWeek())) throw new Error("This game is outside the current NFL week.");
       if(!["active","open"].includes(market.status)||Date.parse(market.closes)<=Date.now()) throw new Error("This market is no longer open for voting.");
     }
     const next=changeVote(votes,market!,side,direction,action);

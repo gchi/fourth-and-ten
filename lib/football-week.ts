@@ -23,6 +23,9 @@ export function scheduledGame(market: Market, games: Game[]) {
     // Rescheduling can leave the original date in the ticker. Confirm against kickoff.
     (g.kickoff && Math.abs(Date.parse(market.occurs) - Date.parse(g.kickoff)) <= 6*3600000)));
 }
+export function inNflWeek(market: Market, week: FootballWeek) {
+  return market.league === "NFL" && !!scheduledGame(market, week.games);
+}
 export function inFootballWeek(market: Market, week: FootballWeek) {
   if (market.league === "NFL" || market.series?.startsWith("KXNFL")) return !!scheduledGame(market,week.games);
   const key = gameIdentity(market.event);
