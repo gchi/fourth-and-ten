@@ -54,7 +54,7 @@ export function MoneylineGame({ markets, game, votes, scores, disabled, onVote, 
             <ArrowUp size={15}/> YES{points > 0 && <b>×{points}</b>}
           </button>
           <button className="game-all" disabled={disabled || upLeft===0} onClick={()=>onVote(m,"yes",1,"add-all")}
-            aria-label={'Use all '+upLeft+' remaining upvotes on '+m.title}>{upLeft ? "All "+upLeft : "All in"}</button>
+            aria-label={'Use all '+upLeft+' remaining upvotes on '+m.title}>{upLeft ? `All ${upLeft} ${upLeft === 1 ? "vote" : "votes"}` : "All in"}</button>
           <button className="game-down" aria-label={(down ? 'Remove downvote on ' : 'Downvote ') + m.title} aria-pressed={down}
             disabled={disabled || (!down && downLeft === 0)} onClick={() => onVote(m,"yes",-1)}><ArrowDown size={15}/></button>
           {net !== 0 && <small className="game-net">Group {net > 0 ? "+" : ""}{net}</small>}
