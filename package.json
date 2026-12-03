@@ -13,9 +13,9 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/domain.test.mjs tests/parlay-handoff.test.mjs tests/kalshi-combo.test.mjs",
+    "test": "node --experimental-strip-types --test tests/domain.test.mjs tests/parlay-handoff.test.mjs tests/kalshi-combo.test.mjs tests/statistics.test.mjs",
     "test:api": "node tests/api-smoke.mjs",
-    "test:runtime": "node --test tests/kalshi-runtime.test.mjs tests/group-runtime.test.mjs",
+    "test:runtime": "node --test tests/kalshi-runtime.test.mjs tests/group-runtime.test.mjs tests/statistics-runtime.test.mjs",
     "check:public": "node scripts/check-public-source.mjs"
   },
   "dependencies": {
@@ -76,6 +76,7 @@
     },
     "satori": {
       "fflate": "0.7.5"
-    }
+    },
+    "ws": "8.23.0"
   }
 }

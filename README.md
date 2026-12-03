@@ -47,12 +47,15 @@ Direct in-site trading requires a separate supported authorization arrangement. 
 
 For checkout, create or resolve an eligible MVE combo from the exact frozen legs, request an RFQ with the agreed maximum total debit including fees, show an expiring account-specific quote and payout, and require the account owner’s confirmation of that exact quote. Reject changed/stale tickets and duplicate attempts. Keep quote/order ownership tied to the user; reconcile execution and fills after timeouts before allowing any retry. Only verified fills can produce an order receipt. See [RFQ lifecycle](https://docs.kalshi.com/getting_started/rfqs) and [combo creation](https://docs.kalshi.com/api-reference/multivariate/create-market-in-multivariate-event-collection). No live order should be sent as part of development verification.
 
+The board opens on all open NFL game moneylines. Each game lists the YES contract for each available team. Use the league or market-type controls to browse college games, spreads, totals and props. The organizer can resize the current ticket from 2 to 20 legs directly on the board, including after voting closes. Resizing reranks the existing ballot and changes the ticket reference.
+
 ## Local development
 
-Node >=22.13 is required. Run `npm ci`, `npm run db:generate` only when changing the schema, then `npm run build` to generate local Cloudflare configuration. Apply the existing migration once:
+Node >=22.13 is required. Run `npm ci`, `npm run db:generate` only when changing the schema, then `npm run build` to generate local Cloudflare configuration. On a fresh local database, apply the migrations in order. On an existing local database, run only the pending files.
 
 ```sh
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_shallow_blazing_skull.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_sparkling_carnage.sql
 npm run dev -- --host 127.0.0.1
 ```
 
@@ -86,6 +89,49 @@ node tests/api-combo.mjs # unconfigured local connection only; never calls live 
 Combo tests cover cryptographic signature verification for both key types, missing/invalid credentials, eligibility, exact Yes/No leg preservation, stale-ticket races, sanitized API failures, returned-link validation and copy/export expiry. The Cloudflare-runtime regression runs the production combo and link code against intercepted responses, checks Ed25519 signatures, and ensures redirects cannot forward credentials. A separate local D1 regression executes the group route and verifies reopening preserves ballots, budget and leg target, rejects non-owner/cross-origin/stale-round requests, and verifies that historical deadlines cannot close voting or block edits. Real ballot writes remain guarded by the manual lock, including a lock racing with a vote. Workers requires manual redirect mode with explicit rejection of 3xx responses. Safe failure logs contain only the preparation stage, error code, upstream HTTP status when available, and exception kind. All authenticated creation tests use a mock exchange and temporary in-memory test keys; no live creation or purchase is part of the test suite. Browser/mobile ticket navigation still needs manual verification when a browser is available.
 
 Domain tests cover vote budgets, undo/switching, ranking, conflicts, deterministic ties, and stacked voting limits. API smoke tests cover public feeds, identity, persistence, hard limits, concurrent submissions, settings validation, locking and fresh rounds. Local test data lives in ignored `.wrangler/`; it is never packaged for production.
+
+
+## Lifetime voting statistics
+
+Open **Lifetime stats** in the navigation or `/stats`. Authenticated members can
+rank people by vote-weighted accuracy, accuracy versus the saved ask-price
+benchmark, hypothetical ROI, net units, downvote accuracy or settled vote count.
+Category breakdowns and quote-by-quote history explain each record. Ten retained
+upvotes count ten times; each uses its own original price snapshot. Accounts are
+aggregated by internal identity, never by display name; internal account IDs are
+not returned by the stats API.
+
+Stats include all retained votes from archived rounds and the current round only
+while locked, including picks that never reached the parlay. Reopening removes
+the current round until relocked. Historical click/undo events were not saved and
+cannot be reconstructed. Quotes are the indicative asks observed by the voting
+API (`market.fetchedAt`), not actual fills or verified exchange timestamps.
+
+Accuracy is correct points / final binary settled points. Odds comparisons use
+only priced, settled points on both sides of the comparison: actual hit rate
+minus mean ask price. Each upvote hypothetically stakes one unit, earning `1/p-1`
+on a win or `-1` on a loss; ROI is total net units / priced settled upvotes.
+Downvotes measure correct rejection separately, benchmarked against `1-p`, and
+have no simulated trading profit. Prices are a benchmark, not true probabilities.
+No personal forecast probabilities or statistical significance are inferred from
+vote counts. Distinct markets, events and rounds reveal repeated/correlated bets.
+
+The server reads public current and historical Kalshi market metadata. Only
+final, non-provisional binary $1 outcomes with consistent settlement payouts
+are scored. Partial/void/inconsistent outcomes, missing results and unverified
+pre-close quote times are not counted as losses. Missing entry prices can count
+in raw accuracy but are omitted from odds/ROI metrics. No current price is used
+to fill a historical gap. Returns are hypothetical fractional contracts before
+fees, slippage and execution limits, not actual account P&L or parlay returns.
+
+`market_settlements` caches public result metadata, refreshing on page visits:
+pending results every 10 minutes, final results daily, manual refresh at most
+once per minute per market. Requests handle up to 100 stale markets, then the
+page continues until caught up. API failures retain last verified results and
+surface unavailable/stale coverage. All vote lots contribute to lifetime totals;
+the on-page history preview shows the latest 200 lots per person explicitly.
+Migrations are additive and leave ballots untouched. Apply all pending local
+migrations when updating a development checkout; Sites applies them on deploy.
 
 ## Source map
 

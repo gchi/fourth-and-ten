@@ -18,3 +18,12 @@ export const ballots = sqliteTable("ballots", {
   revision: integer("revision").notNull().default(0),
   updated: text("updated").notNull(),
 }, (t) => [primaryKey({ columns: [t.user, t.round] })]);
+
+// Public settlement metadata only; vote-time prices remain in each ballot entry.
+export const marketSettlements = sqliteTable("market_settlements", {
+  ticker: text("ticker").primaryKey(),
+  data: text("data"),
+  checkedAt: text("checked_at"),
+  attemptedAt: text("attempted_at").notNull(),
+  failed: integer("failed").notNull().default(0),
+});

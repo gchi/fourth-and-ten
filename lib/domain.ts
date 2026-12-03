@@ -18,13 +18,14 @@ export const DEFAULT_PARLAY_LEGS = 10;
 export const UPVOTE_LIMIT = 10;
 export const DOWNVOTE_LIMIT = 5;
 
-export const categories = ["All markets", "Moneyline", "Spreads", "Totals", "Player props", "Futures & more"];
+export const categories = ["Moneyline", "Spreads", "Totals", "Player props", "Futures & more", "All markets"];
 export function classify(ticker: string, title = "") {
   const value = `${ticker} ${title}`.toUpperCase();
   if (/SPREAD/.test(value)) return "Spreads";
   if (/TOTAL|TEAMTOTAL/.test(value)) return "Totals";
   if (/YDS|YARDS|PASS|RUSH|RECEPTION|RECEIVING|REC\b|TOUCHDOWN|[123]TD|ANYTD|SACK|INTERCEPTION|TACKLE|FIELD.?GOAL|LONGEST/.test(value)) return "Player props";
-  if (/GAME$/.test(ticker) || /GAME WINNER|MONEYLINE|[1234]QWINNER/.test(value)) return "Moneyline";
+  if (/^KX(?:NFL|NCAAF(?:CS|D[23])?|CFL|UFL|AFL)GAME$|^KXNFL(?:PROBOWLWIN|CELEBRITYGAME)$/.test(ticker)
+    || (/GAME WINNER|MONEYLINE/.test(value) && !/QUARTER|HALF|[1-4]QWINNER/.test(value))) return "Moneyline";
   return "Futures & more";
 }
 export function leagueOf(ticker: string, title = "") {

@@ -183,3 +183,18 @@ test('ticket attribution counts stacked votes per person and exact outcome witho
   assert.equal(separate.voters.length,2);assert.equal(separate.up,8);
   assert.equal(rankBallots([alex])[0].voters,undefined);
 });
+
+test('moneylines group real YES team contracts by game, including a rematch and a one-sided listing', async () => {
+  const {boardRows} = await import('../lib/moneylines.ts');
+  const team=(event,name)=>({ticker:event+'-'+name,event,title:name+' wins',category:'Moneyline',matchup:'Blue vs Red'});
+  const red=team('week1','Red'), blue=team('week1','Blue'), replay=team('week4','Red');
+  const prop={ticker:'prop',category:'Player props',title:'Receiving yards'};
+  const rows=boardRows([red,blue,red,prop,replay],'Blue');
+  assert.deepEqual(rows.map(r=>r.markets.map(m=>m.ticker)),[['week1-Blue','week1-Red'],['week4-Red']]);
+  assert.equal(boardRows([red,blue,prop,replay]).length,3);
+  const {classify}=await import('../lib/domain.ts');
+  assert.equal(classify('KXNFLGAME'),'Moneyline');
+  assert.equal(classify('KXNCAAFCSGAME'),'Moneyline');
+  assert.notEqual(classify('KXNCAAFBOWLGAME','College Football Teams to Make a Bowl Game'),'Moneyline');
+  assert.notEqual(classify('KXNFL1QWINNER','Pro Football 1st Quarter Winner'),'Moneyline');
+});
