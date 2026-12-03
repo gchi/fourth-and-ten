@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, ChevronDown, LayoutGrid, Loader2, RefreshCw } from "lucide-react";
+import { BarChart3, ChevronDown, LayoutGrid, Loader2, RefreshCw, Ticket, Trophy, Vote } from "lucide-react";
 import { explainPrice, formatCents } from "@/lib/odds";
 import type { Metrics, PersonStats, VoteRecord } from "@/lib/statistics";
 import type { StatisticsResponse } from "@/lib/statistics-server";
@@ -38,7 +38,15 @@ export function StatsDashboard(){
     const av=value(a),bv=value(b);return av===null?(bv===null?a.name.localeCompare(b.name):1):bv===null?-1:bv-av||b.up.markets-a.up.markets||a.name.localeCompare(b.name);
   });
   return <main className="stats-page">
-    <header className="stats-topbar"><a href="/" className="stats-brand">FOURTH & TEN</a><a href="/" className="button white"><LayoutGrid size={16}/>Market board</a></header>
+    <header className="stats-topbar">
+      <a href="/" className="stats-brand">FOURTH & TEN</a>
+      <nav className="stats-nav" aria-label="Clubhouse navigation">
+        <a href="/" className="button white"><LayoutGrid size={16}/>Market board</a>
+        <a href="/?tab=votes" className="button white"><Vote size={16}/>My votes</a>
+        <a href="/?tab=results" className="button white"><Trophy size={16}/>Group picks</a>
+        <a href="/#group-parlay" className="button white"><Ticket size={16}/>Parlay</a>
+      </nav>
+    </header>
     <section className="stats-heading"><div><h1>Lifetime stats.</h1></div><button className="button primary" disabled={busy} onClick={()=>load(true)}>{busy?<Loader2 className="spinning" size={17}/>:<RefreshCw size={17}/>}Refresh results</button></section>
     <p className="stats-intro">Final ballots, weighted by vote points. All picks count, including those that missed the group parlay.</p>
     {error&&<div className="stats-notice" role="alert"><p>{error}</p>{needsLogin?<a className="button primary" href="/signin-with-chatgpt?return_to=%2Fstats">Sign in to view stats</a>:<button className="button white" disabled={busy} onClick={()=>load()}>Try again</button>}</div>}

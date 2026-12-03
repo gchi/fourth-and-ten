@@ -449,6 +449,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .stats-topbar, .stats-heading, .stats-toolbar, .stats-person > header { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .stats-topbar { padding-bottom: 32px; border-bottom: 1px solid var(--line); }
 .stats-brand { font-weight: 700; letter-spacing: .12em; font-size: 14px; }
+.stats-nav { display: flex; gap: 8px; }
 .stats-heading { padding-top: 38px; }
 .stats-heading h1 { font-size: clamp(32px,5vw,52px); line-height: 1.15; letter-spacing: -.04em; margin: 12px 0; }
 .stats-heading p, .stats-intro, .stats-ranking-note, .stats-updated { color: var(--muted); line-height: 1.6; }
@@ -518,7 +519,8 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .stats-person > header { padding: 18px; gap: 10px; }
   .stats-person-details { padding-inline: 18px; }
   .stats-secondary { padding-inline: 0; }
-  .stats-topbar { gap: 12px; }
+  .stats-topbar { flex-wrap: wrap; gap: 12px; }
+  .stats-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
 }
 
 .game-list, .game-entry { display: grid; gap: 12px; align-content: start; min-width: 0; }
