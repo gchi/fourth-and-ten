@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeVote, rankBallots, selectWinners, selectionConflicts, classify, leagueOf, money } from '../lib/domain.ts';
+import { changeVote, rankBallots, selectWinners, selectionConflicts, classify, isFullGameLineSeries, leagueOf, money } from '../lib/domain.ts';
 const market=(id,extras={})=>({ticker:`KXNFLGAME-E-${id}`,event:`E-${id}`,series:'KXNFLGAME',title:`Team ${id} wins`,category:'Moneyline',...extras});
+
+test('full-game point totals and spreads get priority only in their own categories', () => {
+  assert.ok(isFullGameLineSeries('Totals','KXNFLTOTAL'));
+  for (const series of ['KXNFL1HTOTAL','KXNFL1QTOTAL','KXNFLTEAMTOTAL','KXNFLTOTALTD']) {
+    assert.equal(isFullGameLineSeries('Totals',series),false);
+  }
+  assert.ok(isFullGameLineSeries('Spreads','KXNFLSPREAD'));
+  assert.equal(isFullGameLineSeries('Spreads','KXNFL1QSPREAD'),false);
+  assert.equal(isFullGameLineSeries('All markets','KXNFLTOTAL'),false);
+});
 
 test('ten up and five down are independent hard limits',()=>{
   let votes=[];
