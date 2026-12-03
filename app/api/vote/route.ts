@@ -1,6 +1,8 @@
 import { context, failure, sameOrigin, state } from "@/lib/group";
 import { changeVote, type Vote } from "@/lib/domain";
 import { catalog, kalshi, normalize } from "@/lib/kalshi";
+import { currentWeek } from "@/lib/nfl-schedule";
+import { inFootballWeek } from "@/lib/football-week";
 export async function POST(request:Request){
   try {
     sameOrigin(request);
@@ -8,7 +10,7 @@ export async function POST(request:Request){
     if(group.locked) throw new Error("Voting is closed for this round.");
     const {ticker,side,direction,revision,round,action="add"}=await request.json() as Record<string, any>;
     if(round!==group.round) throw new Error("A new round has started. Refresh your ballot.");
-    if(typeof ticker!=="string"||ticker.length>200||!["yes","no"].includes(side)||![1,-1].includes(direction)||!Number.isInteger(revision)||!["add","remove"].includes(action)||(action==="remove"&&direction!==1)) throw new Error("Invalid vote.");
+    if(typeof ticker!=="string"||ticker.length>200||!["yes","no"].includes(side)||![1,-1].includes(direction)||!Number.isInteger(revision)||!["add","remove","add-all"].includes(action)||(action==="remove"&&direction!==1)) throw new Error("Invalid vote.");
     const current=await db.prepare("SELECT votes, revision FROM ballots WHERE user=? AND round=?").bind(user.userId,group.round).first<any>();
     if((current?.revision??0)!==revision) return Response.json({error:"Your ballot changed in another tab. Refreshing your votes."},{status:409});
     const votes:Vote[]=current?JSON.parse(current.votes):[];
@@ -20,6 +22,7 @@ export async function POST(request:Request){
       const series=(await catalog()).find(s=>ticker.startsWith(`${s.ticker}-`));
       if(!series) throw new Error("Only Kalshi football markets can be added.");
       market=normalize((await kalshi(`/markets/${encodeURIComponent(ticker)}`)).market,series);
+      if(!inFootballWeek(market,await currentWeek())) throw new Error("This game is outside the current NFL week.");
       if(!["active","open"].includes(market.status)||Date.parse(market.closes)<=Date.now()) throw new Error("This market is no longer open for voting.");
     }
     const next=changeVote(votes,market!,side,direction,action);

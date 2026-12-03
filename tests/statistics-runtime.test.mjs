@@ -27,7 +27,7 @@ test('lifetime API preserves vote-time odds, excludes open ballots, uses archive
     const unauthorized=await mf.dispatchFetch('http://runtime.test/api/stats');assert.equal(unauthorized.status,401);assert.equal(calls,0);
     const db=await mf.getD1Database('DB');
     for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())for(const sql of readFileSync('drizzle/'+file,'utf8').split('--> statement-breakpoint').filter(s=>s.trim()))await db.prepare(sql).run();
-    await db.exec("INSERT INTO groups VALUES('club','owner','Club',1000,10,'current','',0);");
+    await db.exec("INSERT INTO groups VALUES('club','owner','Club',1000,10,'current','',0,null);");
     const vote=(ticker,price=.5,side='yes',direction=1)=>({ticker,side,direction,market:{ticker,event:'EVENT',title:ticker,category:'Moneyline',yes:price,no:.4,fetchedAt:'2026-11-20T12:00:00Z'}});
     const insert=async(user,round,votes)=>db.prepare('INSERT INTO ballots VALUES(?,?,?,?,1,?)').bind(user,round,'Alex',JSON.stringify(votes),'2026-11-20T12:00:00Z').run();
     await insert('private-id','past',[vote('OLD'),vote('OLD'),vote('NO',.8,'no'),vote('NO',.8,'yes',-1)]);

@@ -8,6 +8,7 @@ export const groups = sqliteTable("groups", {
   topN: integer("top_n").notNull(),
   round: text("round").notNull(),
   deadline: text("deadline").notNull(),
+  lockedWeek: text("locked_week"),
   locked: integer("locked").notNull().default(0),
 });
 export const ballots = sqliteTable("ballots", {

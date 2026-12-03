@@ -1,3 +1,5 @@
+import { currentWeek } from "./nfl-schedule";
+import { inFootballWeek } from "./football-week";
 import { state } from "./group";
 import { selectWinners, selectionConflicts } from "./domain";
 import { explainSelection } from "./odds";
@@ -7,7 +9,9 @@ export async function currentTicket(): Promise<ParlayTicket> {
   // state() requires the current member's verified Site identity. No owner-only
   // restriction: every admitted league member can take the same ticket to Kalshi.
   const current = await state();
-  const picks = selectWinners(current.scores, current.group.topN);
+  const week = current.locked ? current.group.lockedWeek : await currentWeek();
+  const eligible = week ? current.scores.filter(s => inFootballWeek(s.market, week)) : current.scores;
+  const picks = selectWinners(eligible, current.group.topN);
   const conflicts = selectionConflicts(picks);
   const legs = picks.map(pick => ({
     key: pick.key, ticker: pick.market.ticker, event: pick.market.event,

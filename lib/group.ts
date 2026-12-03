@@ -9,7 +9,7 @@ export async function context() {
   // The legacy deadline column is retained for storage compatibility and is no longer used.
   await db.prepare("INSERT OR IGNORE INTO groups (id,owner,name,budget,top_n,round,deadline,locked) VALUES ('club',?,'The Thursday Club',1000,?,?,'',0)").bind(user.userId,DEFAULT_PARLAY_LEGS,crypto.randomUUID()).run();
   const raw=await db.prepare("SELECT * FROM groups WHERE id='club'").first<any>();
-  const group:Group={id:raw.id,owner:raw.owner,name:raw.name,budget:raw.budget,topN:raw.top_n,round:raw.round,locked:raw.locked};
+  const group:Group={id:raw.id,owner:raw.owner,name:raw.name,budget:raw.budget,topN:raw.top_n,round:raw.round,locked:raw.locked,lockedWeek:raw.locked_week?JSON.parse(raw.locked_week):null};
   return {user,db,group};
 }
 export async function state() {

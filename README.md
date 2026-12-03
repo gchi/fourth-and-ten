@@ -47,7 +47,7 @@ Direct in-site trading requires a separate supported authorization arrangement. 
 
 For checkout, create or resolve an eligible MVE combo from the exact frozen legs, request an RFQ with the agreed maximum total debit including fees, show an expiring account-specific quote and payout, and require the account owner’s confirmation of that exact quote. Reject changed/stale tickets and duplicate attempts. Keep quote/order ownership tied to the user; reconcile execution and fills after timeouts before allowing any retry. Only verified fills can produce an order receipt. See [RFQ lifecycle](https://docs.kalshi.com/getting_started/rfqs) and [combo creation](https://docs.kalshi.com/api-reference/multivariate/create-market-in-multivariate-event-collection). No live order should be sent as part of development verification.
 
-The board opens on all open NFL game moneylines. Each game lists the YES contract for each available team. Use the league or market-type controls to browse college games, spreads, totals and props. The organizer can resize the current ticket from 2 to 20 legs directly on the board, including after voting closes. Resizing reranks the existing ballot and changes the ticket reference.
+The board opens on open moneylines from the current NFL schedule week. Each game lists the YES contract for each available team. The schedule comes from ESPN’s NFL scoreboard and uses the assigned week, including midweek games. Each moneyline can use all remaining upvotes in one ballot update. Moneyline cards show the scheduled kickoff in the viewer’s time zone and available venue forecasts. Other leagues use the same NFL calendar week. Locking a new ticket saves its slate. Use the league or market-type controls to browse college games, spreads, totals and props. The organizer can resize the current ticket from 2 to 20 legs directly on the board, including after voting closes. Resizing reranks the existing ballot and changes the ticket reference.
 
 ## Local development
 
@@ -56,6 +56,7 @@ Node >=22.13 is required. Run `npm ci`, `npm run db:generate` only when changing
 ```sh
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_shallow_blazing_skull.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_sparkling_carnage.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_lock_football_week.sql
 npm run dev -- --host 127.0.0.1
 ```
 

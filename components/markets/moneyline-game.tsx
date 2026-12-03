@@ -4,10 +4,12 @@ import { ArrowDown, ArrowUp, CircleHelp, Minus } from "lucide-react";
 import type { BallotState, Market, Score, VoteAction } from "@/lib/domain";
 import { DOWNVOTE_LIMIT, UPVOTE_LIMIT } from "@/lib/domain";
 import { explainPrice, formatCents } from "@/lib/odds";
+import type { Game } from "@/lib/football-week";
 import { teamName } from "@/lib/moneylines";
 
 type Props = {
   markets: Market[];
+  game?: Game;
   votes: BallotState["votes"];
   scores: Map<string, Score>;
   disabled: boolean;
@@ -15,7 +17,7 @@ type Props = {
   onDetail: (market: Market) => void;
 };
 
-export function MoneylineGame({ markets, votes, scores, disabled, onVote, onDetail }: Props) {
+export function MoneylineGame({ markets, game, votes, scores, disabled, onVote, onDetail }: Props) {
   const first = markets[0];
   const matchup = markets.find(m => m.matchup)?.matchup || markets.map(teamName).join(" vs ");
   const upLeft = UPVOTE_LIMIT - votes.filter(v => v.direction === 1).length;
@@ -23,7 +25,11 @@ export function MoneylineGame({ markets, votes, scores, disabled, onVote, onDeta
   return <article className="game-card" aria-label={matchup}>
     <header>
       <h3>{matchup}</h3>
-      <small>{first.league} · {new Date(first.occurs).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</small>
+      <small className="game-context">{first.league} · {game?.kickoff
+        ? <time dateTime={game.kickoff}>{new Date(game.kickoff).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"})}</time>
+        : <>{game?.day || new Date(first.occurs).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · Kickoff TBD</>}
+        {game?.indoor ? <span>Indoor venue</span> : game?.forecast && <span title="Venue forecast from ESPN">Forecast · {game.forecast}</span>}
+      </small>
     </header>
     {markets.map(m => {
       const team = teamName(m);
@@ -47,6 +53,8 @@ export function MoneylineGame({ markets, votes, scores, disabled, onVote, onDeta
             aria-label={'Vote YES on ' + m.title + (points ? ', ' + points + ' of your upvotes' : '')}>
             <ArrowUp size={15}/> YES{points > 0 && <b>×{points}</b>}
           </button>
+          <button className="game-all" disabled={disabled || upLeft===0} onClick={()=>onVote(m,"yes",1,"add-all")}
+            aria-label={'Use all '+upLeft+' remaining upvotes on '+m.title}>{upLeft ? "All "+upLeft : "All in"}</button>
           <button className="game-down" aria-label={(down ? 'Remove downvote on ' : 'Downvote ') + m.title} aria-pressed={down}
             disabled={disabled || (!down && downLeft === 0)} onClick={() => onVote(m,"yes",-1)}><ArrowDown size={15}/></button>
           {net !== 0 && <small className="game-net">Group {net > 0 ? "+" : ""}{net}</small>}

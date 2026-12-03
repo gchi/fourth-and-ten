@@ -198,3 +198,40 @@ test('moneylines group real YES team contracts by game, including a rematch and 
   assert.notEqual(classify('KXNCAAFBOWLGAME','College Football Teams to Make a Bowl Game'),'Moneyline');
   assert.notEqual(classify('KXNFL1QWINNER','Pro Football 1st Quarter Winner'),'Moneyline');
 });
+
+test('one moneyline tap spends exactly the remaining upvotes at the quoted price',()=>{
+  const a=market('A',{yes:.62}),b=market('B',{yes:.47});
+  assert.equal(changeVote([],a,'yes',1,'add-all').length,10);
+  const prior=[...Array(3)].reduce(v=>changeVote(v,b,'yes',1),[]);
+  const result=changeVote(changeVote(prior,a,'yes',-1),a,'yes',1,'add-all');
+  assert.equal(result.filter(v=>v.ticker===a.ticker&&v.market.yes===.62&&v.direction===1).length,7);
+  assert.deepEqual(result.slice(0,3),prior);
+  assert.throws(()=>changeVote(result,b,'yes',1,'add-all'));
+  assert.throws(()=>changeVote([],a,'no',1,'add-all'));
+  assert.throws(()=>changeVote([],market('C',{category:'Spreads'}),'yes',1,'add-all'));
+});
+test('official NFL week membership includes Wednesday and Monday night and rejects future markets',async()=>{
+  const {inFootballWeek,scheduledGame}=await import('../lib/football-week.ts');
+  const {resolveWeek}=await import('../lib/nfl-schedule.ts');
+  const entry={value:'13',label:'Week 13',startDate:'2026-12-02T08:00Z',endDate:'2026-12-09T07:59Z'};
+  const next={value:'14',label:'Week 14',startDate:'2026-12-09T08:00Z',endDate:'2026-12-16T07:59Z'};
+  const season={year:2026,type:2};
+  const event=(date,away,home,week)=>({date,season,week:{number:week},status:{type:{completed:false}},weather:{displayValue:'Snow',temperature:0},competitions:[{timeValid:true,venue:{indoor:false},competitors:[{homeAway:'away',team:{abbreviation:away}},{homeAway:'home',team:{abbreviation:home}}]}]});
+  const wed=event('2026-12-03T01:15Z','JAX','WSH',13);
+  const mon=event('2026-12-08T01:15Z','DAL','SEA',13);
+  const later=event('2026-12-11T01:15Z','KC','LAR',14);
+  const board={season,week:{number:13},leagues:[{calendar:[{value:'2',entries:[entry,next]}]}],events:[wed,mon,later]};
+  const week=await resolveWeek(async()=>board,Date.parse('2026-12-03T00:00Z'));
+  const pick=(name)=>({league:'NFL',event:'KXNFLGAME-'+name});
+  assert.equal(week.games.length,2);
+  assert.equal(scheduledGame(pick('26DEC02JACWAS'),week.games).forecast,'0°F · Snow');
+  assert.ok(inFootballWeek(pick('26DEC07DALSEA'),week));
+  assert.equal(inFootballWeek(pick('26DEC10KCLAR'),week),false);
+  assert.equal(inFootballWeek(pick('26DEC07NYGBUF'),week),false);
+  assert.equal(inFootballWeek(pick('SEASON'),week),false);
+  assert.ok(inFootballWeek({league:'College',event:'KXNCAAFGAME-26DEC04NDSUUNM'},week));
+  assert.equal(inFootballWeek({league:'College',event:'KXNCAAFGAME-26DEC11NDSUUNM'},week),false);
+  wed.status.type.completed=true;mon.status.type.completed=true;
+  const nextWeek=await resolveWeek(async url=>url.includes('?')?{...board,week:{number:14},events:[later]}:board,Date.parse('2026-12-08T18:00Z'));
+  assert.equal(nextWeek.label,'NFL Week 14');
+});

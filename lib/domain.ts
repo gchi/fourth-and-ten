@@ -1,14 +1,15 @@
+import type { FootballWeek, Game } from "./football-week";
 export type Market = {
-  ticker: string; event: string; series: string; title: string; subtitle: string;
+  game?: Game; ticker: string; event: string; series: string; title: string; subtitle: string;
   category: string; league: string; yes: number | null; no: number | null;
   closes: string; occurs: string; status: string; volume: number; rules: string; rulesSecondary?: string; matchup?: string; fetchedAt: string;
 };
 export type Series = { ticker: string; title: string; category: string; league: string };
 export type Vote = { ticker: string; side: "yes" | "no"; direction: 1 | -1; market: Market };
-export type VoteAction = "add" | "remove";
+export type VoteAction = "add" | "remove" | "add-all";
 export type VoterAttribution = { name: string; up: number; down: number };
 export type Score = { voters?: VoterAttribution[]; key: string; market: Market; side: "yes" | "no"; up: number; down: number; net: number };
-export type Group = { id: string; owner: string; name: string; budget: number; topN: number; round: string; locked: number };
+export type Group = { id: string; owner: string; name: string; budget: number; topN: number; round: string; locked: number; lockedWeek?: FootballWeek | null };
 export type BallotState = {
   user: { name: string; isOwner: boolean }; group: Group; votes: Vote[]; revision: number;
   scores: Score[]; members: { name: string; up: number; down: number }[]; locked: boolean;
@@ -34,6 +35,7 @@ export function leagueOf(ticker: string, title = "") {
   return "Other";
 }
 export function changeVote(votes: Vote[], market: Market, side: "yes" | "no", direction: 1 | -1, action: VoteAction = "add"): Vote[] {
+  if (action === "add-all" && (direction !== 1 || side !== "yes" || market.category !== "Moneyline")) throw new Error("All-in votes are available on moneyline YES picks.");
   const matches = (v: Vote) => v.ticker === market.ticker && v.side === side;
   let next: Vote[];
   if (action === "remove") {
@@ -44,7 +46,9 @@ export function changeVote(votes: Vote[], market: Market, side: "yes" | "no", di
     next = votes.filter((_, i) => i !== index);
   } else if (direction === 1) {
     next = votes.filter(v => !(matches(v) && v.direction === -1));
-    next.push({ ticker: market.ticker, side, direction, market });
+    const count = action === "add-all" ? UPVOTE_LIMIT - votes.filter(v => v.direction === 1).length : 1;
+    if (count <= 0) throw new Error("All your upvotes are already used.");
+    for (let i = 0; i < count; i++) next.push({ ticker: market.ticker, side, direction, market });
   } else {
     const hadDownvote = votes.some(v => matches(v) && v.direction === -1);
     next = votes.filter(v => !matches(v));

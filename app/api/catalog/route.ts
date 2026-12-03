@@ -1,5 +1,6 @@
 import { catalog } from "@/lib/kalshi";
+import { currentWeek } from "@/lib/nfl-schedule";
 export async function GET() {
-  try {return Response.json({series:await catalog()}, {headers:{"Cache-Control":"private, max-age=300"}});}
+  try {const [series,week]=await Promise.all([catalog(),currentWeek()]);return Response.json({series,week}, {headers:{"Cache-Control":"private, max-age=300"}});}
   catch(e) {return Response.json({error:(e as Error).message},{status:502});}
 }

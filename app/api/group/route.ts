@@ -1,5 +1,6 @@
 import { context, failure, sameOrigin, state } from "@/lib/group";
 import { DEFAULT_PARLAY_LEGS } from "@/lib/domain";
+import { currentWeek } from "@/lib/nfl-schedule";
 export async function GET(){try{return Response.json(await state(),{headers:{"Cache-Control":"no-store"}});}catch(e){return failure(e);}}
 export async function PATCH(request:Request){
   try {
@@ -9,7 +10,7 @@ export async function PATCH(request:Request){
     const body=await request.json() as Record<string, any>;
     if(body.action==="new-round") {
       if(!group.locked) throw new Error("Lock the current round before starting a new one.");
-      await db.prepare("UPDATE groups SET round=?,top_n=?,locked=0 WHERE id='club' AND round=?").bind(crypto.randomUUID(),DEFAULT_PARLAY_LEGS,group.round).run();
+      await db.prepare("UPDATE groups SET round=?,top_n=?,locked=0,locked_week=NULL WHERE id='club' AND round=?").bind(crypto.randomUUID(),DEFAULT_PARLAY_LEGS,group.round).run();
     } else if(body.action==="change-legs") {
       if(!Number.isInteger(body.topN) || body.topN<2 || body.topN>20) throw new Error("Choose between 2 and 20 winning picks.");
       if(body.round!==group.round || body.previous!==group.topN) return Response.json({error:"The ticket changed. Refresh and choose the leg count again."},{status:409});
@@ -18,10 +19,14 @@ export async function PATCH(request:Request){
       if(result.meta.changes!==1) return Response.json({error:"The ticket changed. Refresh and choose the leg count again."},{status:409});
     } else if(body.action==="reopen") {
       if(body.round!==group.round) return Response.json({error:"The round changed. Refresh before reopening voting."},{status:409});
-      const result=await db.prepare("UPDATE groups SET locked=0 WHERE id='club' AND round=? AND locked=1").bind(group.round).run();
+      const result=await db.prepare("UPDATE groups SET locked=0,locked_week=NULL WHERE id='club' AND round=? AND locked=1").bind(group.round).run();
       if(result.meta.changes!==1) return Response.json({error:"Voting is already open or the round changed. Refresh the group."},{status:409});
     } else if(body.action==="lock") {
-      await db.prepare("UPDATE groups SET locked=1 WHERE id='club'").run();
+      if(!group.locked) {
+        const week=await currentWeek();
+        const changed=await db.prepare("UPDATE groups SET locked=1,locked_week=? WHERE id='club' AND round=? AND locked=0").bind(JSON.stringify(week),group.round).run();
+        if(changed.meta.changes!==1) return Response.json({error:"The round changed. Refresh the ticket."},{status:409});
+      }
     } else {
       if(group.locked) throw new Error("This round is locked. Start a new round to change its settings.");
       const {name,budget,topN}=body;

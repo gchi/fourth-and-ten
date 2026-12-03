@@ -550,3 +550,14 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .game-actions button { min-width: 40px; }
   .game-detail strong { overflow-wrap: anywhere; }
 }
+
+.game-context span { display: inline-block; margin-inline-start: .6rem; }
+.game-actions .game-all { padding-inline: .5rem; color: var(--ink); font-weight: 600; }
+.outside-week { margin: 16px 0; color: var(--muted); }
+.outside-week summary { cursor: pointer; }
+.outside-week button { display: block; min-height: 44px; text-align: left; }
+@media (max-width: 520px) {
+  .game-team { flex-wrap: wrap; }
+  .game-actions { max-width: 100%; }
+  .game-context { flex-basis: 100%; }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `groups` ADD `locked_week` text;
