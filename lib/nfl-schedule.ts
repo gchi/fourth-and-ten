@@ -19,14 +19,14 @@ type Entry = {label:string;value:string;startDate:string;endDate:string};
 type Board = {season?:{year:number;type:number};week?:{number:number};events?:Event[];
   leagues?:{calendar?:{value:string;entries?:Entry[]}[]}[]};
 const codes:Record<string,string> = {JAX:"JAC",WSH:"WAS"};
-function teamCode(c:Competition,side:string,nfl:boolean) {
+function teamCode(c:Competition,side:string) {
   const code=c.competitors?.find(t=>t.homeAway===side)?.team?.abbreviation;
-  return code && (nfl && codes[code] || code);
+  return code && (codes[code] || code);
 }
-function fixture(event:Event,nfl=true):Game|null {
+function fixture(event:Event):Game|null {
   const c=event.competitions?.[0], day=gameDay(event.date);
   if(!c || !day) return null;
-  const away=teamCode(c,"away",nfl), home=teamCode(c,"home",nfl);
+  const away=teamCode(c,"away"), home=teamCode(c,"home");
   if(!away || !home) return null;
   const weather=event.weather;
   const conditions=[typeof weather?.temperature==="number" ? weather.temperature+"°F" : "",weather?.displayValue].filter(Boolean).join(" · ");
@@ -69,18 +69,4 @@ export async function currentWeek() {
   try {
     const week=await resolveWeek();cached={at:Date.now(),week};return week;
   } catch { throw new Error("The NFL schedule is unavailable. Please retry."); }
-}
-
-
-// College boards are grouped by division. Missing metadata never prevents weekly voting.
-const collegeCache=new Map<string,{at:number;games:Game[]}>();
-export async function collegeFixtures(series:string) {
-  const division=series.includes("FCS") ? "81" : series.includes("D3") ? "35" : "80";
-  const prior=collegeCache.get(division);
-  if(prior && Date.now()-prior.at<300000) return prior.games;
-  try {
-    const board=await readBoard("https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups="+division+"&limit=100");
-    const games=(board.events??[]).map(e=>fixture(e,false)).filter((g):g is Game=>!!g);
-    collegeCache.set(division,{at:Date.now(),games});return games;
-  } catch { return []; }
 }
