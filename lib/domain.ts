@@ -20,6 +20,9 @@ export const UPVOTE_LIMIT = 10;
 export const DOWNVOTE_LIMIT = 5;
 
 export const categories = ["Moneyline", "Spreads", "Totals", "Player props", "Futures & more", "All markets"];
+export function isFullGameSpreadSeries(ticker: string) {
+  return /^KX(?:NFL|NCAAF(?:CS|D[23])?|CFL|UFL|AFL)SPREAD$/.test(ticker);
+}
 export function classify(ticker: string, title = "") {
   const value = `${ticker} ${title}`.toUpperCase();
   if (/SPREAD/.test(value)) return "Spreads";

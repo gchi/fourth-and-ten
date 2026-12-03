@@ -8,7 +8,7 @@ import { inFootballWeek, scheduledGame, type FootballWeek } from "@/lib/football
 import { boardRows } from "@/lib/moneylines";
 import { MoneylineGame } from "@/components/markets/moneyline-game";
 import { VoteAttribution } from "@/components/markets/vote-attribution";
-import { DEFAULT_PARLAY_LEGS, UPVOTE_LIMIT, DOWNVOTE_LIMIT, categories, marketUrl, money, selectWinners, type BallotState, type VoteAction, type Market, type Score, type Series } from "@/lib/domain";
+import { DEFAULT_PARLAY_LEGS, UPVOTE_LIMIT, DOWNVOTE_LIMIT, categories, isFullGameSpreadSeries, marketUrl, money, selectWinners, type BallotState, type VoteAction, type Market, type Score, type Series } from "@/lib/domain";
 
 type Tab = "markets" | "votes" | "results";
 type Modal = "settings" | "invite" | "rules" | "review" | "members" | "odds" | "kalshi" | null;
@@ -82,9 +82,20 @@ export default function Home() {
     if(loadingRef.current&&!reset)return;
     const gen=generation.current; loadingRef.current=true; setLoading(true);setFeedError("");
     const seen = new Set<string>();
+    const fullGameSpreadPending = () => category === "Spreads" && queue.current.some(task => isFullGameSpreadSeries(task.series));
     let error = "";
+    let foundMarkets = false;
+    let loadingFullGameSpreads: boolean;
     do {
-      const batch = queue.current.splice(0,4);
+      loadingFullGameSpreads = fullGameSpreadPending();
+      let batch: Queue[];
+      if (loadingFullGameSpreads) {
+        // Finish paginating full-game spreads before loading other spread series.
+        batch = queue.current.filter(task => isFullGameSpreadSeries(task.series)).slice(0,4);
+        queue.current = queue.current.filter(task => !batch.includes(task));
+      } else {
+        batch = queue.current.splice(0,4);
+      }
       const results = await Promise.allSettled(batch.map(task =>
         api("/api/markets?" + new URLSearchParams({series:task.series,cursor:task.cursor}))
       ));
@@ -103,6 +114,7 @@ export default function Home() {
         if(cursor && !seen.has(task.series + "/" + cursor)) queue.current.push({series:task.series,cursor});
       });
       if(incoming.length) {
+        foundMarkets = true;
         setMarkets(previous => {
           const map = new Map(previous.map(m => [m.ticker,m]));
           incoming.forEach(m => map.set(m.ticker,m));
@@ -111,7 +123,9 @@ export default function Home() {
         setLastUpdated(new Date().toISOString());
       }
       setQueueLeft(queue.current.length);
-    } while(category === "Moneyline" && !error && queue.current.length);
+    } while(!error && queue.current.length && (
+      category === "Moneyline" || (loadingFullGameSpreads && (fullGameSpreadPending() || !foundMarkets))
+    ));
     setFeedError(error);setLoading(false);loadingRef.current=false;
   },[category]);
   const seriesOptions=useMemo(()=>series.filter(s=>(league==="All football"||s.league===league)&&(category==="All markets"||s.category===category)),[series,league,category]);
@@ -157,8 +171,14 @@ export default function Home() {
       if(!["active","open"].includes(m.status)||Date.parse(m.closes)<=now)return false;
       return !!week && inFootballWeek(m,week);
     });
-    return [...list].sort((a,b)=>sort==="soonest"?Date.parse(a.occurs)-Date.parse(b.occurs):sort==="votes"?Math.max(scoreMap.get(`${b.ticker}:yes`)?.net??0,scoreMap.get(`${b.ticker}:no`)?.net??0)-Math.max(scoreMap.get(`${a.ticker}:yes`)?.net??0,scoreMap.get(`${a.ticker}:no`)?.net??0):b.volume-a.volume);
-  },[tab,markets,votes,week,ballotWeek,group?.locked,sort,scoreMap]);
+    return [...list].sort((a,b)=>{
+      if (tab === "markets" && category === "Spreads") {
+        const priority = Number(isFullGameSpreadSeries(b.series)) - Number(isFullGameSpreadSeries(a.series));
+        if (priority) return priority;
+      }
+      return sort==="soonest"?Date.parse(a.occurs)-Date.parse(b.occurs):sort==="votes"?Math.max(scoreMap.get(`${b.ticker}:yes`)?.net??0,scoreMap.get(`${b.ticker}:no`)?.net??0)-Math.max(scoreMap.get(`${a.ticker}:yes`)?.net??0,scoreMap.get(`${a.ticker}:no`)?.net??0):b.volume-a.volume;
+    });
+  },[tab,category,markets,votes,week,ballotWeek,group?.locked,sort,scoreMap]);
   const rows = useMemo(() => boardRows(filtered,query),[filtered,query]);
   const showAllGames = tab === "markets" && category === "Moneyline";
   const shown = showAllGames ? rows : rows.slice(0,showCount);
