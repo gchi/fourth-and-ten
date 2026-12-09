@@ -12,8 +12,9 @@ provider; deleting a file does not remove it from Git history.
   Key setup uses a fixed read-only authentication check. Combo preparation signs
   the fixed creation endpoint. Users submit purchases separately on Kalshi.
 - Public visitors can browse markets. Group records, voter attribution and
-  ballot writes require authenticated identity. Only the organizer can change
-  settings or close, reopen, or reset rounds. Voter names/email fallbacks are
+  ballot writes require authenticated identity. Any signed-in member can change
+  settings, lock or reopen voting, and start the next round. Personal keys and
+  ballots can be changed only by their own account. Voter names/email fallbacks are
   visible to other signed-in members; ballots are not anonymous.
 - Production identity comes from the trusted Sites gateway. Never expose the
   Worker directly behind a proxy that accepts caller-supplied

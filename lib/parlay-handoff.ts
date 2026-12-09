@@ -48,7 +48,7 @@ export async function ticketVersion(ticket: Omit<ParlayTicket, "version">): Prom
 
 export function handoffBlocker(ticket: ParlayTicket): string | null {
   if (ticket.conflicts?.length) return "Review the overlapping picks below before preparing the parlay.";
-  if (!ticket.locked) return "The organizer needs to lock voting before this becomes the final group ticket.";
+  if (!ticket.locked) return "Lock voting to finalize the group ticket.";
   if (ticket.legs.length < 2) return "At least two eligible picks are needed for a parlay.";
   return null;
 }

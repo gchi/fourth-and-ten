@@ -63,7 +63,7 @@ export function signedHeaders(credentials: Credentials, method: string, path: st
 
 export function assertComboTicket(ticket: ParlayTicket, version: unknown) {
   if (typeof version !== "string" || version !== ticket.version) throw new ComboError("ticket_changed", "The group ticket changed. Refresh it before preparing the parlay.", 409);
-  if (!ticket.locked) throw new ComboError("voting_open", "The organizer needs to lock voting before preparing the parlay.", 409);
+  if (!ticket.locked) throw new ComboError("voting_open", "Lock voting before preparing the parlay.", 409);
   if (ticket.legs.length < 2 || ticket.legs.length > 20) throw new ComboError("invalid_ticket", "A group parlay needs between 2 and 20 selected picks.", 409);
   if (ticket.conflicts?.length) {
     const conflict = ticket.conflicts[0];

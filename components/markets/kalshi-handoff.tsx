@@ -102,8 +102,8 @@ export function KalshiAccountInfo({ onReview }: { onReview: () => void }) {
   </div>;
 }
 
-export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen, onConnection }: {
-  isOwner: boolean; busy: boolean; onLock: () => void; onSettings: () => void; onReopen: (round: string) => void; onConnection: () => void;
+export function KalshiHandoff({ busy, onLock, onSettings, onReopen, onConnection }: {
+  busy: boolean; onLock: (round: string) => void; onSettings: () => void; onReopen: (round: string) => void; onConnection: () => void;
 }) {
   const [ticket, setTicket] = useState<ParlayTicket | null>(null);
   const [error, setError] = useState("");
@@ -178,9 +178,9 @@ export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen, onC
     </section>}
     {blocker && !ticket.conflicts?.length && <div className="notice"><LockKeyhole size={17}/><span>{blocker}</span></div>}
     {ticket.legs.length < ticket.targetLegs && ticket.legs.length >= 2 && <p className="modal-small">{ticket.legs.length} picks qualified for the {ticket.targetLegs}-leg target.</p>}
-    {isOwner && !ticket.locked && <button className="button primary full" disabled={busy || ticket.legs.length < 2 || !!error || !!ticket.conflicts?.length} onClick={onLock}><LockKeyhole size={16}/>{busy ? "Locking…" : "Lock voting & finalize picks"}</button>}
+    {!ticket.locked && <button className="button primary full" disabled={busy || ticket.legs.length < 2 || !!error || !!ticket.conflicts?.length} onClick={() => onLock(ticket.round)}><LockKeyhole size={16}/>{busy ? "Locking…" : "Lock voting & finalize picks"}</button>}
     {ticket.locked && !ticket.conflicts?.length && <ComboHandoff key={ticket.version} ticket={ticket} ready={ready} onConnection={onConnection} onPrepared={setCombo}/>}
-    {ticket.locked && isOwner && <div className="ticket-reopen"><button className="button white full" disabled={busy || !!error} onClick={() => onReopen(ticket.round)}><RefreshCw size={16}/>{busy ? "Reopening…" : "Reopen voting to edit picks"}</button><small>Keeps everyone’s votes. Review My votes, then lock the ticket again.</small></div>}
+    {ticket.locked && <div className="ticket-reopen"><button className="button white full" disabled={busy || !!error} onClick={() => onReopen(ticket.round)}><RefreshCw size={16}/>{busy ? "Reopening…" : "Reopen voting to edit picks"}</button><small>Keeps everyone’s votes. Review My votes, then lock the ticket again.</small></div>}
     <div className="handoff-leg-list">{ticket.legs.map((leg, index) => <section className="handoff-leg" key={leg.key}><span className="pick-index">{index + 1}</span><div><div className="handoff-leg-title"><strong>{leg.title}</strong><b>{leg.side.toUpperCase()}</b></div><p>{leg.condition}</p><VoteAttribution voters={leg.voters}/><details className="leg-market-details"><summary>Market details <ChevronDown size={12}/></summary><code>{leg.ticker}</code>{links[leg.key] && ready ? <a className="text-button" href={links[leg.key]} target="_blank" rel="noreferrer">Open {leg.side.toUpperCase()} on Kalshi <ExternalLink size={14}/></a> : <button className="text-button" disabled={!ready || !!pending} onClick={() => prepareLink(leg.key)}>{pending === leg.key ? <Loader2 size={14} className="spinning"/> : <ExternalLink size={14}/>}Get individual market link</button>}</details></div></section>)}</div>
     {linkError && <p className="handoff-error" role="alert">{linkError}</p>}
     <details className="handoff-export-details"><summary>Copy or download ticket <ChevronDown size={14}/></summary>
