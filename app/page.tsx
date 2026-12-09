@@ -294,7 +294,7 @@ function ParlayControls({group,busy,onLegs,onSettings}:{group:BallotState|null;b
       <select aria-label="Number of parlay legs" value={group.group.topN} disabled={busy} onChange={e=>onLegs(Number(e.target.value))}>
         {Array.from({length:19},(_,i)=><option key={i+2} value={i+2}>{i+2} legs</option>)}
       </select><ChevronDown size={13} aria-hidden="true"/>
-    </label> : <strong>{group?.group.topN??DEFAULT_PARLAY_LEGS}<small> legs</small></strong>}</div>
+    </label> : <strong>{DEFAULT_PARLAY_LEGS}<small> legs</small></strong>}</div>
     <button className="text-button" onClick={onSettings}><Settings2 size={15}/>{group?.locked?"Settings":group?"Edit ticket":"View settings"}</button>
   </section>;
 }
