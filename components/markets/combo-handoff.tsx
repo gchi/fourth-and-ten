@@ -5,8 +5,8 @@ import { ArrowUpRight, Check, CircleHelp, Loader2, RefreshCw, Ticket } from "luc
 import { requestPreparedCombo, type ComboConnection, type ParlayTicket, type PreparedCombo } from "@/lib/parlay-handoff";
 import { money } from "@/lib/domain";
 
-export function ComboHandoff({ ticket, ready, isOwner, onPrepared }: {
-  ticket: ParlayTicket; ready: boolean; isOwner: boolean; onPrepared: (combo: PreparedCombo | null) => void;
+export function ComboHandoff({ ticket, ready, onConnection, onPrepared }: {
+  ticket: ParlayTicket; ready: boolean; onConnection: () => void; onPrepared: (combo: PreparedCombo | null) => void;
 }) {
   const [connection, setConnection] = useState<ComboConnection | null>(null);
   const [connectionError, setConnectionError] = useState("");
@@ -18,6 +18,7 @@ export function ComboHandoff({ ticket, ready, isOwner, onPrepared }: {
   const alive = useRef(true);
   const request = useRef<AbortController | null>(null);
   const connectionRequest = useRef<AbortController | null>(null);
+  const connectionVersion = useRef<string | null | undefined>(undefined);
 
   async function checkConnection() {
     connectionRequest.current?.abort();
@@ -26,7 +27,14 @@ export function ComboHandoff({ ticket, ready, isOwner, onPrepared }: {
       const response = await fetch("/api/parlay/connection", { cache: "no-store", signal: controller.signal });
       const data = await response.json() as ComboConnection & { error?: string };
       if (!response.ok) throw new Error(data.error || "Connection status is unavailable.");
-      if (!controller.signal.aborted && alive.current) { setConnection(data); setConnectionError(""); }
+      if (!controller.signal.aborted && alive.current) {
+        if (connectionVersion.current !== undefined && connectionVersion.current !== data.revision) {
+          request.current?.abort(); setPending(false); setWaitingForLink(false);
+          setCombo(null); onPrepared(null); setError(""); setExpired(false);
+        }
+        connectionVersion.current = data.revision;
+        setConnection(data); setConnectionError("");
+      }
     } catch (cause) {
       if (!controller.signal.aborted && alive.current) { setConnection(null); setConnectionError((cause as Error).message); }
     }
@@ -68,7 +76,7 @@ export function ComboHandoff({ ticket, ready, isOwner, onPrepared }: {
     {connectionError ? <div className="combo-status" role="alert"><CircleHelp size={15}/><span>{connectionError}</span></div>
       : !connection ? <div className="combo-status" role="status"><Loader2 size={15} className="spinning"/>Checking the Kalshi connection…</div>
       : !connection.configured ? <div className="combo-status" role="status"><CircleHelp size={15}/><span>{connection.message}</span></div>
-      : <div className="combo-status configured"><Check size={15}/><span>Kalshi connection configured</span></div>}
+      : <div className="combo-status configured"><Check size={15}/><span>{connection.source === "personal" ? "Using your Kalshi key" : "Using the group’s Kalshi connection"}</span></div>}
     {currentCombo ? <>
       <div className="combo-verified" role="status"><Check size={16}/><span>All {currentCombo.legCount} picks verified in one Kalshi combo.</span></div>
       <a className="button primary full" href={currentCombo.url} target="_blank" rel="noreferrer" onClick={event => {
@@ -86,13 +94,7 @@ export function ComboHandoff({ ticket, ready, isOwner, onPrepared }: {
     </>}
     {expired && <p className="combo-status" role="status">The previous check expired. Prepare the parlay again for a fresh link.</p>}
     {error && <p className="handoff-error" role="alert">{error}</p>}
-    {isOwner && !connection?.configured && <details className="combo-setup"><summary>Organizer: set up the Kalshi connection</summary>
-      <ol><li>In <a href="https://kalshi.com/account/profile" target="_blank" rel="noreferrer">Kalshi Profile → API Keys <ArrowUpRight size={12}/></a>, create a production Ed25519 or RSA key with <code>write::trade</code> permission.</li>
-        <li>Add <code>KALSHI_API_KEY_ID</code> and <code>KALSHI_PRIVATE_KEY_PEM</code> as private runtime values in this Site’s configuration, then redeploy to apply them. Keep the PEM’s line breaks.</li>
-        <li>Recheck the connection below, lock the group ticket, and choose “Prepare our parlay.”</li></ol>
-      <p>One organizer connection prepares the shared combo. It does not authorize anyone’s purchase. Members sign in and buy on Kalshi using their own accounts. Private keys stay on the server; do not paste them into chat or the group ticket.</p>
-      <a href="https://docs.kalshi.com/getting_started/api_keys" target="_blank" rel="noreferrer">Kalshi API key instructions <ArrowUpRight size={12}/></a>
-    </details>}
+    <button className="text-button" onClick={onConnection}>{connection?.personalSaved ? "Manage your Kalshi key" : "Connect your Kalshi account"}</button>
     {(!connection?.configured || connectionError) && <button className="text-button" onClick={checkConnection}><RefreshCw size={14}/>Recheck connection</button>}
     <p className="combo-coordination">One designated buyer for the shared ticket. Extra copies are separate bets.</p>
   </section>;

@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
+import { getChatGPTUser } from "@/app/chatgpt-auth";
+import { database } from "@/lib/group";
 import { currentTicket, selectionLink } from "@/lib/parlay-server";
-import { ComboError, comboCredentials, prepareCombo } from "@/lib/kalshi-combo";
+import { ComboError, assertComboTicket, prepareCombo } from "@/lib/kalshi-combo";
+import { activeKalshiCredentials, connectionChanged, getKalshiConnection } from "@/lib/kalshi-connection";
 import type { PreparedCombo } from "@/lib/parlay-handoff";
 
 // Coalesce simultaneous clicks in this isolate. Across isolates Kalshi returns
@@ -16,6 +19,8 @@ export async function POST(request: Request) {
       throw new ComboError("invalid_origin", "Prepare the parlay from the group website.", 403);
     }
     // Verify identity even when the body is invalid or a request is in flight.
+    const user = await getChatGPTUser();
+    if (!user) throw new ComboError("sign_in_required", "Sign in with ChatGPT to prepare the group parlay.", 401);
     const ticket = await currentTicket();
     if (!request.headers.get("content-type")?.startsWith("application/json")) throw new ComboError("invalid_request", "Send a JSON ticket reference.", 400);
     const text = await request.text();
@@ -25,16 +30,28 @@ export async function POST(request: Request) {
     if (!body || typeof body !== "object" || Object.keys(body).length !== 1 || typeof body.version !== "string" || body.version !== ticket.version) {
       throw new ComboError("ticket_changed", "The group ticket changed. Refresh it before preparing the parlay.", 409);
     }
-    let work = pending.get(ticket.version);
+    assertComboTicket(ticket, body.version);
+    const db = database();
+    const connection = await getKalshiConnection(db, user.userId);
+    const revision = connection?.revision ?? null;
+    const pendingKey = JSON.stringify([user.userId, revision, ticket.version]);
+    const verifyCurrentTicket = async () => {
+      const current = await currentTicket();
+      if (((await getKalshiConnection(db, user.userId))?.revision ?? null) !== revision) throw connectionChanged();
+      return current;
+    };
+    let work = pending.get(pendingKey);
     if (!work) {
       if (pending.size >= 8) throw new ComboError("busy", "A combo is already being prepared. Try again shortly.", 429);
-      work = prepareCombo({ version: body.version, getTicket: currentTicket, getCredentials: () => comboCredentials(env), getLink: selectionLink, onStage: next => { stage = next; } });
-      pending.set(ticket.version, work);
-      work.finally(() => { if (pending.get(ticket.version) === work) pending.delete(ticket.version); }).catch(() => {});
+      work = prepareCombo({ version: body.version, getTicket: verifyCurrentTicket,
+        getCredentials: () => activeKalshiCredentials(user.userId, connection, env),
+        getLink: selectionLink, onStage: next => { stage = next; } });
+      pending.set(pendingKey, work);
+      work.finally(() => { if (pending.get(pendingKey) === work) pending.delete(pendingKey); }).catch(() => {});
     }
     const result = await work;
     // Each caller rechecks against their own authenticated request context.
-    if ((await currentTicket()).version !== result.version) throw new ComboError("ticket_changed", "The group ticket changed. Refresh before continuing.", 409);
+    if ((await verifyCurrentTicket()).version !== result.version) throw new ComboError("ticket_changed", "The group ticket changed. Refresh before continuing.", 409);
     return Response.json(result, { headers });
   } catch (error) {
     // Operational diagnostics only: never log exception messages, request

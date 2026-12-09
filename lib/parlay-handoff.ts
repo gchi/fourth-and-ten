@@ -27,7 +27,15 @@ export type PreparedCombo = {
   preparedAt: number;
   expiresAt: number;
 };
-export type ComboConnection = { configured: boolean; code: string; message: string };
+export type ComboConnection = {
+  configured: boolean;
+  code: string;
+  message: string;
+  source: "personal" | "group" | null;
+  personalSaved: boolean;
+  canSave: boolean;
+  revision: string | null;
+};
 
 // Deliberately excludes moving prices: this identifies the agreed ticket,
 // never a price quote, an order, or a receipt.
@@ -40,7 +48,7 @@ export async function ticketVersion(ticket: Omit<ParlayTicket, "version">): Prom
 
 export function handoffBlocker(ticket: ParlayTicket): string | null {
   if (ticket.conflicts?.length) return "Review the overlapping picks below before preparing the parlay.";
-  if (!ticket.locked) return "The organizer needs to lock voting before this becomes the final group ticket.";
+  if (!ticket.locked) return "Lock voting to finalize the group ticket.";
   if (ticket.legs.length < 2) return "At least two eligible picks are needed for a parlay.";
   return null;
 }

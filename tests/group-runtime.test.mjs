@@ -18,7 +18,7 @@ const weekModules = [
     {type:'ESModule',path:resolve(root,'fixture-week.js'),contents:"export async function currentWeek(){return {id:'fixture',label:'NFL Week 13',start:'2026-12-02',end:'2026-12-08',games:[{pair:'KCLAR',day:'2026-12-03'}]}}"}
 ];
 
-test('organizer can reopen without losing votes and start a fresh round with ten legs; unauthorized changes are rejected',async()=>{
+test('signed-in members can change settings, reopen voting, and start a new round without losing archived votes',async()=>{
   const mf=new Miniflare(convertV4MiniflareOptions({modulesRoot:root,modules:[
     {type:'ESModule',path:resolve(root,'worker.js'),contents:`import {GET,PATCH} from './route.js';export default{fetch(request){globalThis.fixtureUser=request.headers.get('X-Fixture-User');return request.method==='PATCH'?PATCH(request):GET();}}`},
     {type:'ESModule',path:resolve(root,'fixture-auth.js'),contents:`export async function getChatGPTUser(){return globalThis.fixtureUser?{userId:globalThis.fixtureUser,displayName:globalThis.fixtureUser}:null;}`},
@@ -37,22 +37,22 @@ test('organizer can reopen without losing votes and start a fresh round with ten
       return {status:response.status,data:await response.json()};
     };
     assert.equal((await call({action:'reopen',round:'round'},null)).status,401);
-    assert.equal((await call({action:'reopen',round:'round'},'member')).status,403);
     assert.equal((await call({action:'reopen',round:'round'},'owner','https://other.example')).status,400);
     assert.equal((await call({action:'reopen',round:'stale'})).status,409);
     assert.equal((await db.prepare("SELECT locked FROM groups WHERE id='club'").first()).locked,1);
     const resize=(topN,previous,user='owner',round='round') => call({action:'change-legs',round,topN,previous},user);
-    assert.equal((await resize(7,5,'member')).status,403);
+    assert.equal((await resize(7,5,null)).status,401);
     assert.equal((await resize(21,5)).status,400);
     assert.equal((await resize(7,5,'owner','old')).status,409);
-    const closedResize=await resize(7,5);
+    const closedResize=await resize(7,5,'member');
     assert.equal(closedResize.data.group.topN,7);
     assert.equal(closedResize.data.locked,true);
-    assert.deepEqual(closedResize.data.votes,votes);
+    assert.equal(closedResize.data.user.isOwner,false);
+    assert.deepEqual(closedResize.data.votes,[]);
     assert.equal((await resize(8,5)).status,409);
-    const reopened=await call({action:'reopen',round:'round'});
+    const reopened=await call({action:'reopen',round:'round'},'member');
     assert.equal(reopened.status,200,JSON.stringify(reopened));assert.equal(reopened.data.locked,false);
-    assert.deepEqual(reopened.data.votes,votes);assert.equal(reopened.data.revision,4);
+    assert.deepEqual(reopened.data.votes,[]);assert.equal(reopened.data.revision,0);
     assert.equal(reopened.data.group.round,'round');assert.equal(reopened.data.group.budget,1000);assert.equal(reopened.data.group.topN,7);assert.equal('deadline' in reopened.data.group,false);
     assert.equal((await call({action:'reopen',round:'round'})).status,409);
     await db.prepare("UPDATE groups SET deadline='2000-01-01T00:00:00Z',locked=0 WHERE id='club'").run();
@@ -63,12 +63,18 @@ test('organizer can reopen without losing votes and start a fresh round with ten
     assert.equal(openResize.data.locked,false);
     const expired=await mf.dispatchFetch('http://runtime.test/api/group',{headers:{'X-Fixture-User':'owner'}}).then(r=>r.json());
     assert.equal(expired.locked,false);assert.deepEqual(expired.votes,votes);
-    assert.equal((await call({name:'Club',budget:1000,topN:5})).status,200);
+    assert.equal((await call({name:'Club',budget:1000,topN:5},null)).status,401);
+    assert.equal((await call({name:'Updated club',budget:1200,topN:5},'member')).status,200);
+    assert.equal((await call({name:'Stale edit',budget:1300,topN:5,previousBudget:1000},'member')).status,409);
+    assert.equal((await call({name:'Updated club',budget:1000,topN:5},'member')).status,200);
     assert.equal((await call({action:'new-round'})).status,400);
     assert.equal((await call({action:'reopen',round:'round'})).status,409);
-    assert.equal((await call({action:'lock'})).data.locked,true);
+    assert.equal((await call({action:'lock',round:'old'},'member')).status,409);
+    assert.equal((await call({action:'lock',round:'round'},'member')).data.locked,true);
     assert.deepEqual(JSON.parse((await db.prepare("SELECT votes FROM ballots WHERE user='owner'").first()).votes),votes);
-    const fresh=await call({action:'new-round'});
+    assert.equal((await call({action:'new-round',round:'round'},null)).status,401);
+    assert.equal((await call({action:'new-round',round:'old'},'member')).status,409);
+    const fresh=await call({action:'new-round',round:'round'},'member');
     assert.equal(fresh.status,200);assert.notEqual(fresh.data.group.round,'round');
     assert.equal(fresh.data.group.topN,10);assert.equal(fresh.data.group.budget,1000);
     assert.equal(fresh.data.locked,false);assert.deepEqual(fresh.data.votes,[]);

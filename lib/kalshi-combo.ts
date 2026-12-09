@@ -6,7 +6,7 @@ const API = "https://external-api.kalshi.com/trade-api/v2";
 const tickerPattern = /^[A-Z0-9_-]{1,160}$/;
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 type RuntimeSecrets = { KALSHI_API_KEY_ID?: string; KALSHI_PRIVATE_KEY_PEM?: string };
-type Credentials = { id: string; key: KeyObject };
+export type Credentials = { id: string; key: KeyObject };
 type AssociatedEvent = { ticker: string; is_yes_only: boolean; size_min?: number | null; size_max?: number | null };
 export type ComboCollection = {
   collection_ticker: string; open_date: string; close_date: string;
@@ -28,14 +28,18 @@ export function comboCredentials(secrets: RuntimeSecrets): Credentials {
   const pem = secrets.KALSHI_PRIVATE_KEY_PEM?.trim().replaceAll("\\n", "\n");
   if (!id || !pem) throw new ComboError("setup_required", "The organizer needs to configure the Kalshi connection before the group can prepare a combo.", 503);
   try {
-    if (!/^[a-zA-Z0-9_-]{1,200}$/.test(id)) throw new Error();
-    const key = createPrivateKey(pem);
-    if (key.asymmetricKeyType !== "ed25519" && key.asymmetricKeyType !== "rsa") throw new Error();
-    if (key.asymmetricKeyType === "rsa" && (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new Error();
-    return { id, key };
+    return parseKalshiCredentials(id, pem);
   } catch {
     throw new ComboError("invalid_configuration", "The Kalshi connection needs attention: check the key ID and Ed25519 or RSA private key in the Site’s runtime secrets.", 503);
   }
+}
+
+export function parseKalshiCredentials(id: string, pem: string): Credentials {
+  if (!/^[a-zA-Z0-9_-]{1,200}$/.test(id)) throw new Error("Invalid Kalshi key ID.");
+  const key = createPrivateKey(pem);
+  if (key.asymmetricKeyType !== "ed25519" && key.asymmetricKeyType !== "rsa") throw new Error("Unsupported Kalshi key type.");
+  if (key.asymmetricKeyType === "rsa" && (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new Error("RSA key is too short.");
+  return { id, key };
 }
 
 export function comboConnection(secrets: RuntimeSecrets) {
@@ -59,7 +63,7 @@ export function signedHeaders(credentials: Credentials, method: string, path: st
 
 export function assertComboTicket(ticket: ParlayTicket, version: unknown) {
   if (typeof version !== "string" || version !== ticket.version) throw new ComboError("ticket_changed", "The group ticket changed. Refresh it before preparing the parlay.", 409);
-  if (!ticket.locked) throw new ComboError("voting_open", "The organizer needs to lock voting before preparing the parlay.", 409);
+  if (!ticket.locked) throw new ComboError("voting_open", "Lock voting before preparing the parlay.", 409);
   if (ticket.legs.length < 2 || ticket.legs.length > 20) throw new ComboError("invalid_ticket", "A group parlay needs between 2 and 20 selected picks.", 409);
   if (ticket.conflicts?.length) {
     const conflict = ticket.conflicts[0];
@@ -121,7 +125,7 @@ function apiError(status: number, data: any): ComboError {
 
 function classifyApiError(status: number, data: any): ComboError {
   const code = data?.error?.code ?? data?.code;
-  if (status === 401 || status === 403) return new ComboError("connection_rejected", "Kalshi rejected the connection. The organizer should check the production key and its write::trade permission.", 503);
+  if (status === 401 || status === 403) return new ComboError("connection_rejected", "Kalshi rejected the connection. Check that the production key is active and has write::trade permission.", 503);
   if (status === 429) return new ComboError("rate_limited", "Kalshi is limiting combo requests. Wait a minute before trying again.", 429);
   const messages: Record<string, string> = {
     conflicting_leg_outcomes: "Some winning picks cannot all happen together. Review the group’s selections; no picks were removed.",
@@ -144,7 +148,7 @@ export async function prepareCombo(options: {
   onStage?: (stage: "credentials" | "eligibility" | "creation" | "verification" | "link") => void;
 }): Promise<PreparedCombo> {
   const fetcher = options.fetcher ?? fetch;
-  const ticket = await options.getTicket(); // Authorization happens here, before using the shared key.
+  const ticket = await options.getTicket();
   assertComboTicket(ticket, options.version);
   options.onStage?.("credentials");
   const credentials = options.getCredentials();

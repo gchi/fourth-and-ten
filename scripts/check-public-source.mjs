@@ -9,7 +9,7 @@ const patterns = [
   ["private-key", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/],
   ["github-token", /\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{50,}\b/],
   ["aws-access-key", /\bAKIA[0-9A-Z]{16}\b/],
-  ["kalshi-runtime-value", /^(?:export[ \t]+)?KALSHI_(?:API_KEY_ID|PRIVATE_KEY_PEM)[ \t]*=[ \t]*[^\s#]+/m],
+  ["kalshi-runtime-value", /^(?:export[ \t]+)?KALSHI_(?:API_KEY_ID|PRIVATE_KEY_PEM|CONNECTION_ENCRYPTION_KEY)[ \t]*=[ \t]*[^\s#]+/m],
 ];
 for (const file of files) {
   if (file !== ".env.example" && forbidden.test(file)) findings.push({ file, rule: "private-or-generated-file" });

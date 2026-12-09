@@ -203,6 +203,12 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .notice { color: #c6d8b9; background: #202c19; border-color: #3d5130; }
 .notice.amber, .odds-unavailable { background: #2c2516; border-color: #66522f; color: var(--amber); }
 .form-label input { color: var(--ink); background: #0c100d; border-color: #46533e; }
+.kalshi-key-form { display: grid; gap: 12px; margin: 16px 0; }
+.kalshi-key-form p { color: var(--muted); font-size: 14px; }
+.kalshi-key-form a { color: var(--accent); text-decoration: underline; }
+.kalshi-key-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.kalshi-key-form input, .kalshi-key-form textarea { width: 100%; min-height: 44px; padding: 10px 12px; color: var(--ink); background: #0c100d; border: 1px solid #46533e; border-radius: 6px; font-size: 16px; font-weight: 400; }
+.kalshi-key-form textarea { resize: vertical; }
 .detail-outcome-tabs button.selected { background: var(--accent-soft); border-color: #617e3e; color: var(--accent); }
 .odds-lesson > div, .odds-calculator { background: #0f1510; border-color: var(--line); }
 .odds-lesson strong, .review-stake > strong { color: var(--accent); }
