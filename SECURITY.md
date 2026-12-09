@@ -7,9 +7,10 @@ provider; deleting a file does not remove it from Git history.
 
 ## Boundaries
 
-- Kalshi credentials are server-only runtime secrets. The application creates
-  or resolves a combo market; it does not submit orders, accept quotes, create
-  RFQs, transfer funds, or collect visitors' Kalshi credentials.
+- Personal Kalshi keys are encrypted at rest and bound to a verified Sites user
+  ID. The encryption key and optional group credential live in runtime secrets.
+  Key setup uses a fixed read-only authentication check. Combo preparation signs
+  the fixed creation endpoint. Users submit purchases separately on Kalshi.
 - Public visitors can browse markets. Group records, voter attribution and
   ballot writes require authenticated identity. Only the organizer can change
   settings or close, reopen, or reset rounds. Voter names/email fallbacks are

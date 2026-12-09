@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, CircleHelp, ChevronDown, Copy, Download, ExternalLink, Loader2, LockKeyhole, RefreshCw, Ticket, Wallet } from "lucide-react";
-import { handoffBlocker, ticketText, type ParlayTicket, type PreparedCombo } from "@/lib/parlay-handoff";
+import { handoffBlocker, ticketText, type ComboConnection, type ParlayTicket, type PreparedCombo } from "@/lib/parlay-handoff";
 import { money } from "@/lib/domain";
 import { ComboHandoff } from "./combo-handoff";
 import { VoteAttribution } from "./vote-attribution";
@@ -18,21 +18,92 @@ async function readJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function KalshiAccountInfo({ onReview }: { onReview: () => void }) {
+  const endpoint = "/api/parlay/connection";
+  const [connection, setConnection] = useState<ComboConnection | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true); setError("");
+    try {
+      const response = await fetch(endpoint, { cache: "no-store", signal });
+      const data = await response.json() as ComboConnection & { error?: string };
+      setSignedOut(response.status === 401);
+      if (response.status === 401) { setConnection(null); return; }
+      if (!response.ok) throw new Error(data.error || "Could not check your Kalshi connection.");
+      setConnection(data);
+    } catch (cause) { if (!signal?.aborted) setError((cause as Error).message); }
+    finally { if (!signal?.aborted) setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  async function change(method: "PUT" | "DELETE", form?: HTMLFormElement) {
+    if (!connection || saving) return;
+    setSaving(true); setError(""); setMessage("");
+    const inputs = form ? new FormData(form) : null;
+    try {
+      const response = await fetch(endpoint, { method, cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(inputs ? { revision: connection.revision, keyId: inputs.get("keyId"), privateKey: inputs.get("privateKey") } : { revision: connection.revision }) });
+      const data = await response.json() as ComboConnection & { error?: string };
+      if (response.status === 401) { setSignedOut(true); setConnection(null); }
+      if (response.status === 409) await load();
+      if (!response.ok) throw new Error(data.error || "Your Kalshi connection could not be updated.");
+      form?.reset();
+      setConnection(data); setEditing(false); setConfirmRemoval(false);
+      setMessage(method === "PUT" ? "Your Kalshi connection is saved." : "Your personal Kalshi key was removed.");
+    } catch (cause) { setError((cause as Error).message); }
+    finally { setSaving(false); }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void change("PUT", event.currentTarget);
+  }
+
   return <div className="kalshi-account-info">
-    <div className="account-handoff-card"><Wallet size={24}/><div><span>USE YOUR OWN ACCOUNT</span><h3>Your Kalshi. Your final click.</h3><p>Any league member can take the group’s final picks to their own Kalshi account. Sign in and submit on Kalshi.</p></div></div>
-    <ol className="handoff-steps"><li><b>Agree on the ticket.</b> Let the organizer lock the leg count, stake, and votes.</li><li><b>Prepare the whole parlay.</b> With the organizer’s Kalshi connection configured, we create and verify one combo containing the exact winning picks.</li><li><b>Open it on Kalshi.</b> Enter the group stake, check the live payout, fees, and total cost, then submit from your account.</li></ol>
-    <p className="modal-intro">Choose who is placing the league’s one shared ticket. If another member buys a copy too, that is a separate bet paid from their own account.</p>
-    <div className="modal-actions"><button className="button primary" onClick={onReview}><Ticket size={17}/>Review group ticket</button><a className="button white" href="https://kalshi.com/account/profile" target="_blank" rel="noreferrer">Sign in on Kalshi <ArrowUpRight size={16}/></a></div>
-    <ConnectionNote/>
+    <div className="account-handoff-card"><Wallet size={24}/><div><h3>Your Kalshi connection</h3><p>Save a key once to prepare the group parlay with your Kalshi account. You’ll review the price and place any bet on Kalshi.</p></div></div>
+    {loading && <p className="modal-intro" role="status">Checking your connection…</p>}
+    {signedOut && <a href="/signin-with-chatgpt?return_to=%2F" target="_top" className="button primary">Sign in with ChatGPT</a>}
+    {error && <p className="handoff-error" role="alert">{error}</p>}
+    {message && <p className="modal-intro" role="status">{message}</p>}
+    {!loading && !signedOut && !connection && <button className="button white" onClick={() => load()}>Retry connection check</button>}
+    {!loading && connection && <>
+      {!message && (connection.personalSaved || connection.source === "group") && <p className="modal-intro">{connection.message}</p>}
+      {!connection.canSave && <p className="modal-intro">Saving personal keys is temporarily unavailable.</p>}
+      {connection.canSave && (editing || !connection.personalSaved) && <form className="kalshi-key-form" autoComplete="off" onSubmit={save}>
+        <p>Create a production key in <a href="https://kalshi.com/account/profile" target="_blank" rel="noreferrer">Kalshi Profile → API Keys</a>. Enable <code>write::trade</code> for combo preparation and <code>read::portfolio_balance</code> for the one-time key check.</p>
+        <p>Your key is encrypted and saved to your ChatGPT account on this site.</p>
+        <label>API key ID<input name="keyId" required maxLength={200} autoComplete="off" spellCheck={false} autoCapitalize="none" disabled={saving}/></label>
+        <label>Private key (PEM)<textarea name="privateKey" required rows={5} maxLength={12000} autoComplete="off" spellCheck={false} autoCapitalize="none" disabled={saving}/></label>
+        <div className="modal-actions"><button className="button primary" type="submit" disabled={saving}>{saving ? "Verifying key…" : connection.personalSaved ? "Save replacement key" : "Connect Kalshi"}</button>
+          {editing && <button type="button" className="button white" disabled={saving} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}</div>
+      </form>}
+      {connection.personalSaved && !editing && <div className="modal-actions">
+        {connection.canSave && <button className="button white" disabled={saving || confirmRemoval} onClick={() => { setEditing(true); setError(""); setMessage(""); }}>Change key</button>}
+        <button className="button white" disabled={saving || confirmRemoval} onClick={() => setConfirmRemoval(true)}>Remove key</button>
+      </div>}
+      {confirmRemoval && <div className="notice" role="group" aria-label="Remove your Kalshi key">
+        <p>Remove your saved key from Fourth &amp; Ten? You can revoke the key itself from your Kalshi profile.</p>
+        <button disabled={saving} onClick={() => change("DELETE")}>{saving ? "Removing…" : "Confirm removal"}</button>
+        <button disabled={saving} onClick={() => setConfirmRemoval(false)}>Cancel</button>
+      </div>}
+    </>}
+    {connection && <button className="text-button" disabled={saving} onClick={onReview}><Ticket size={17}/>Review group ticket</button>}
   </div>;
 }
 
-function ConnectionNote() {
-  return <details className="connection-note"><summary><CircleHelp size={15}/>Can I link my account and submit here?</summary><p>The organizer’s server connection can prepare a shared combo, but personal account linking and direct checkout are not enabled here. Opening Kalshi does not connect your account here, and this site cannot see whether you signed in or placed a bet.</p><p>Kalshi’s current connector authorization supports portfolio access and alerts, but not order submission. Direct checkout needs a separate trading integration. <a href="https://docs.kalshi.com/getting_started/mcp" target="_blank" rel="noreferrer">Kalshi connection details <ArrowUpRight size={12}/></a></p></details>;
-}
-
-export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen }: {
-  isOwner: boolean; busy: boolean; onLock: () => void; onSettings: () => void; onReopen: (round: string) => void;
+export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen, onConnection }: {
+  isOwner: boolean; busy: boolean; onLock: () => void; onSettings: () => void; onReopen: (round: string) => void; onConnection: () => void;
 }) {
   const [ticket, setTicket] = useState<ParlayTicket | null>(null);
   const [error, setError] = useState("");
@@ -108,7 +179,7 @@ export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen }: {
     {blocker && !ticket.conflicts?.length && <div className="notice"><LockKeyhole size={17}/><span>{blocker}</span></div>}
     {ticket.legs.length < ticket.targetLegs && ticket.legs.length >= 2 && <p className="modal-small">{ticket.legs.length} picks qualified for the {ticket.targetLegs}-leg target.</p>}
     {isOwner && !ticket.locked && <button className="button primary full" disabled={busy || ticket.legs.length < 2 || !!error || !!ticket.conflicts?.length} onClick={onLock}><LockKeyhole size={16}/>{busy ? "Locking…" : "Lock voting & finalize picks"}</button>}
-    {ticket.locked && !ticket.conflicts?.length && <ComboHandoff key={ticket.version} ticket={ticket} ready={ready} isOwner={isOwner} onPrepared={setCombo}/>}
+    {ticket.locked && !ticket.conflicts?.length && <ComboHandoff key={ticket.version} ticket={ticket} ready={ready} onConnection={onConnection} onPrepared={setCombo}/>}
     {ticket.locked && isOwner && <div className="ticket-reopen"><button className="button white full" disabled={busy || !!error} onClick={() => onReopen(ticket.round)}><RefreshCw size={16}/>{busy ? "Reopening…" : "Reopen voting to edit picks"}</button><small>Keeps everyone’s votes. Review My votes, then lock the ticket again.</small></div>}
     <div className="handoff-leg-list">{ticket.legs.map((leg, index) => <section className="handoff-leg" key={leg.key}><span className="pick-index">{index + 1}</span><div><div className="handoff-leg-title"><strong>{leg.title}</strong><b>{leg.side.toUpperCase()}</b></div><p>{leg.condition}</p><VoteAttribution voters={leg.voters}/><details className="leg-market-details"><summary>Market details <ChevronDown size={12}/></summary><code>{leg.ticker}</code>{links[leg.key] && ready ? <a className="text-button" href={links[leg.key]} target="_blank" rel="noreferrer">Open {leg.side.toUpperCase()} on Kalshi <ExternalLink size={14}/></a> : <button className="text-button" disabled={!ready || !!pending} onClick={() => prepareLink(leg.key)}>{pending === leg.key ? <Loader2 size={14} className="spinning"/> : <ExternalLink size={14}/>}Get individual market link</button>}</details></div></section>)}</div>
     {linkError && <p className="handoff-error" role="alert">{linkError}</p>}
@@ -120,6 +191,5 @@ export function KalshiHandoff({ isOwner, busy, onLock, onSettings, onReopen }: {
 
     <button className="text-button centered" onClick={onSettings}>Edit ticket settings</button>
     {message && <div className="handoff-message" role="status"><Check size={16}/>{message}</div>}
-    <ConnectionNote/>
   </div>;
 }

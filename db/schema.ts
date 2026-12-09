@@ -28,3 +28,9 @@ export const marketSettlements = sqliteTable("market_settlements", {
   attemptedAt: text("attempted_at").notNull(),
   failed: integer("failed").notNull().default(0),
 });
+
+export const kalshiConnections = sqliteTable("kalshi_connections", {
+  userId: text("user_id").primaryKey(),
+  revision: text("revision").notNull(),
+  encrypted: text("encrypted"),
+});

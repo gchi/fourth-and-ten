@@ -27,7 +27,15 @@ export type PreparedCombo = {
   preparedAt: number;
   expiresAt: number;
 };
-export type ComboConnection = { configured: boolean; code: string; message: string };
+export type ComboConnection = {
+  configured: boolean;
+  code: string;
+  message: string;
+  source: "personal" | "group" | null;
+  personalSaved: boolean;
+  canSave: boolean;
+  revision: string | null;
+};
 
 // Deliberately excludes moving prices: this identifies the agreed ticket,
 // never a price quote, an order, or a receipt.
