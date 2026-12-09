@@ -15,7 +15,7 @@ test('ticket reference changes for every order-relevant selection or setting',as
 });
 test('only a locked ticket with two or more picks is ready for the final handoff',()=>{
   assert.equal(handoffBlocker({...base,version:'abc'}),null);
-  assert.match(handoffBlocker({...base,version:'abc',locked:false}),/lock voting/);
+  assert.match(handoffBlocker({...base,version:'abc',locked:false}),/lock voting/i);
   assert.match(handoffBlocker({...base,version:'abc',legs:[base.legs[0]]}),/At least two/);
 });
 test('export is a combined-stake selection list, never a quote or trade receipt',()=>{
