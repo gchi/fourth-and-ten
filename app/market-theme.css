@@ -449,6 +449,9 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .vote-attribution-name { min-width: 0; overflow-wrap: anywhere; }
 .vote-attribution-count { flex-shrink: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 .leaderboard-row > div:nth-child(2) { min-width: 0; }
+.voted-market-links { display: flex; flex-wrap: wrap; column-gap: 14px; }
+.voted-market-link { min-height: 44px; font-size: 13px; }
+.voted-market-link svg { flex-shrink: 0; }
 
 /* Lifetime stats uses the same clubhouse palette, with detail on demand. */
 .stats-page { max-width: 1160px; padding: 24px 32px 64px; margin: 0 auto; color: var(--ink); font-size: 16px; }
