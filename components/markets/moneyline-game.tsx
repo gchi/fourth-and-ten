@@ -7,17 +7,20 @@ import { explainPrice, formatCents } from "@/lib/odds";
 import type { Game } from "@/lib/football-week";
 import { teamName } from "@/lib/moneylines";
 
+import { VotedMarketLink } from "./voted-market-link";
+
 type Props = {
   markets: Market[];
   game?: Game;
   votes: BallotState["votes"];
   scores: Map<string, Score>;
   disabled: boolean;
+  showVoteLinks: boolean;
   onVote: (market: Market, side: "yes", direction: 1 | -1, action?: VoteAction) => void;
   onDetail: (market: Market) => void;
 };
 
-export function MoneylineGame({ markets, game, votes, scores, disabled, onVote, onDetail }: Props) {
+export function MoneylineGame({ markets, game, votes, scores, disabled, onVote, onDetail, showVoteLinks }: Props) {
   const first = markets[0];
   const matchup = markets.find(m => m.matchup)?.matchup || markets.map(teamName).join(" vs ");
   const upLeft = UPVOTE_LIMIT - votes.filter(v => v.direction === 1).length;
@@ -45,6 +48,7 @@ export function MoneylineGame({ markets, game, votes, scores, disabled, onVote, 
             <strong>{team}</strong><CircleHelp size={14}/>
           </button>
           <small>{price ? <><b>{price.americanText}</b> · {formatCents(m.yes)} · {price.probabilityText} implied</> : "YES price unavailable"}</small>
+          {showVoteLinks && mine.length > 0 && <VotedMarketLink ticker={m.ticker} side="yes" title={m.title}/>}
           {stale && <small>Price as of {new Date(m.fetchedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</small>}
         </div>
         <div className="game-actions">

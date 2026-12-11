@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {Miniflare,convertV4MiniflareOptions,Response as WorkerResponse} from 'miniflare';
 import ts from 'typescript';
 
 // Execute the real group route and SQL in workerd/D1. Only the identity adapter
@@ -10,7 +10,7 @@ import ts from 'typescript';
 const root=resolve('work/group-runtime-test');
 function compile(file,name){
   let code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-  for(const [from,to] of [...['./nfl-schedule','@/lib/nfl-schedule'].map(k=>[k,'./fixture-week.js']),...['./football-week','@/lib/football-week'].map(k=>[k,'./football-week.js']),['@/lib/kalshi','./fixture-kalshi.js'],['@/lib/group','./group.js'],['@/lib/domain','./domain.js'],['./domain','./domain.js'],['./group','./group.js'],['./odds','./odds.js'],['./parlay-handoff','./parlay-handoff.js'],['./kalshi-links','./fixture-links.js'],['@/lib/parlay-server','./parlay-server.js'],['@/app/chatgpt-auth','./fixture-auth.js']])code=code.replaceAll(`from "${from}"`,`from "${to}"`);
+  for(const [from,to] of [...['./nfl-schedule','@/lib/nfl-schedule'].map(k=>[k,'./fixture-week.js']),...['./football-week','@/lib/football-week'].map(k=>[k,'./football-week.js']),['@/lib/kalshi','./fixture-kalshi.js'],['@/lib/group','./group.js'],['@/lib/domain','./domain.js'],['./domain','./domain.js'],['./group','./group.js'],['./odds','./odds.js'],['./parlay-handoff','./parlay-handoff.js'],['./kalshi-links','./fixture-links.js'],['@/lib/kalshi-links','./market-links.js'],['@/lib/parlay-server','./parlay-server.js'],['@/app/chatgpt-auth','./fixture-auth.js']])code=code.replaceAll(`from "${from}"`,`from "${to}"`);
   return {type:'ESModule',path:resolve(root,name+'.js'),contents:code};
 }
 const weekModules = [
@@ -129,14 +129,20 @@ test('historical deadlines do not block ballot inserts or updates; manual locks 
 });
 
 
-test('ticket attribution requires sign-in, counts stacked votes by side, and excludes prior rounds and account IDs',async()=>{
+test('ticket attribution and exact voted-market links work for other members in an open round',async()=>{
+  const linkLookups=[];
   const mf=new Miniflare(convertV4MiniflareOptions({modulesRoot:root,modules:[
-    {type:'ESModule',path:resolve(root,'worker.js'),contents:`import {GET as ticket} from './ticket-route.js';import {GET as group} from './route.js';export default{fetch(request){globalThis.fixtureUser=request.headers.get('X-Fixture-User');return new URL(request.url).pathname==='/api/parlay'?ticket():group();}}`},
+    {type:'ESModule',path:resolve(root,'worker.js'),contents:`import {GET as ticket} from './ticket-route.js';import {GET as group} from './route.js';import {GET as voteLink} from './vote-link.js';export default{fetch(request){globalThis.fixtureUser=request.headers.get('X-Fixture-User');const path=new URL(request.url).pathname;return path==='/api/parlay'?ticket():path==='/api/vote/link'?voteLink(request):group();}}`},
     {type:'ESModule',path:resolve(root,'fixture-auth.js'),contents:`export async function getChatGPTUser(){return globalThis.fixtureUser?{userId:globalThis.fixtureUser,displayName:'Reader'}:null;}`},
     {type:'ESModule',path:resolve(root,'fixture-links.js'),contents:`export function selectionLink(){throw new Error('Link lookup is outside this test');}`},
     ...weekModules,
-    compile('app/api/parlay/route.ts','ticket-route'),compile('app/api/group/route.ts','route'),compile('lib/parlay-server.ts','parlay-server'),compile('lib/parlay-handoff.ts','parlay-handoff'),compile('lib/group.ts','group'),compile('lib/domain.ts','domain'),compile('lib/odds.ts','odds'),
-  ],compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],inspectorPort:0}));
+    compile('app/api/parlay/route.ts','ticket-route'),compile('app/api/vote/link/route.ts','vote-link'),compile('lib/kalshi-links.ts','market-links'),compile('app/api/group/route.ts','route'),compile('lib/parlay-server.ts','parlay-server'),compile('lib/parlay-handoff.ts','parlay-handoff'),compile('lib/group.ts','group'),compile('lib/domain.ts','domain'),compile('lib/odds.ts','odds'),
+  ],compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],inspectorPort:0,outboundService:async request=>{
+    assert.equal(request.url,'https://api.elections.kalshi.com/mcp');
+    const {market_ticker,side}=(await request.json()).params.arguments;
+    linkLookups.push([market_ticker,side]);
+    return WorkerResponse.json({id:1,result:{structuredContent:{side,buy_url:`https://kalshi.com/markets/totals/game?marketTicker=${market_ticker}&orderSide=${side}`}}});
+  }}));
   try{
     const db=await mf.getD1Database('DB');
     await db.exec("CREATE TABLE groups(id TEXT PRIMARY KEY,owner TEXT,name TEXT,budget INTEGER,top_n INTEGER,round TEXT,deadline TEXT,locked INTEGER,locked_week TEXT); CREATE TABLE ballots(user TEXT,round TEXT,name TEXT,votes TEXT,revision INTEGER,updated TEXT,PRIMARY KEY(user,round));");
@@ -161,5 +167,20 @@ test('ticket attribution requires sign-in, counts stacked votes by side, and exc
     assert.deepEqual(group.scores.find(score=>score.side==='no').voters,[{name:'Other',up:1,down:0}]);
     assert.doesNotMatch(JSON.stringify(group),/private-|Previous voter/);
     assert.equal((await mf.dispatchFetch('http://runtime.test/api/group')).status,401);
+    const first='KXNFLTOTAL-26DEC03KCLAR-47', second='KXNFLTOTAL-26DEC03KCLAR-50';
+    const totalVote=(ticker,side)=>({ticker,side,direction:1,market:{...market,ticker,category:'Totals'}});
+    await db.prepare('UPDATE ballots SET votes=? WHERE user=? AND round=?')
+      .bind(JSON.stringify([totalVote(first,'no'),totalVote(second,'yes')]),'private-alex-id','current').run();
+    const openLink=(ticker,side,user='reader')=>mf.dispatchFetch(`http://runtime.test/api/vote/link?${new URLSearchParams({ticker,side})}`,
+      {redirect:'manual',headers:user?{'X-Fixture-User':user}:{}});
+    assert.equal((await openLink(first,'no',null)).status,401);
+    assert.equal((await openLink(first,'yes')).status,404);
+    for (const [ticker,side] of [[first,'no'],[second,'yes']]) {
+      const link=await openLink(ticker,side);
+      assert.equal(link.status,303);
+      assert.equal(link.headers.get('Cache-Control'),'no-store');
+      assert.equal(link.headers.get('Location'),`https://kalshi.com/markets/totals/game?marketTicker=${ticker}&orderSide=${side}`);
+    }
+    assert.deepEqual(linkLookups,[[first,'no'],[second,'yes']]);
   }finally{await mf.dispose();}
 });
